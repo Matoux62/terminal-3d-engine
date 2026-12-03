@@ -11,6 +11,7 @@
 
 static DWORD original_mode;
 static HANDLE hStdin, hStdout, hStderr;
+static COORD minimum_console_size = {MIN_WIDTH, MIN_HEIGHT};
 COORD console_size = {0};
 
 void input_update(int k, Camera *cam)
@@ -68,62 +69,14 @@ int read_key(void)
     return c;
 }
 
-static COORD compute_visible_size(void)
-{
-    COORD size = {0};
-    HWND hwnd = GetConsoleWindow();
-    CONSOLE_FONT_INFOEX cfi = { .cbSize = sizeof(cfi) };
-    RECT rc;
-
-    if (hwnd && GetClientRect(hwnd, &rc)
-        && GetCurrentConsoleFontEx(hStdout, FALSE, &cfi)
-        && cfi.dwFontSize.X > 0 && cfi.dwFontSize.Y > 0)
-    {
-        size.X = (SHORT)((rc.right - rc.left) / cfi.dwFontSize.X);
-        size.Y = (SHORT)((rc.bottom - rc.top) / cfi.dwFontSize.Y);
-    }
-
-    COORD largest = GetLargestConsoleWindowSize(hStdout);
-    if (largest.X > 0 && size.X > largest.X) size.X = largest.X;
-    if (largest.Y > 0 && size.Y > largest.Y) size.Y = largest.Y;
-
-    if (size.X <= 0 || size.Y <= 0) {
-        CONSOLE_SCREEN_BUFFER_INFO info;
-        GetConsoleScreenBufferInfo(hStdout, &info);
-        size.X = info.srWindow.Right  - info.srWindow.Left + 1;
-        size.Y = info.srWindow.Bottom - info.srWindow.Top  + 1;
-    }
-    return size;
-}
-
-static void apply_buffer_size(COORD size)
+int update_console(void)
 {
     CONSOLE_SCREEN_BUFFER_INFO info;
     GetConsoleScreenBufferInfo(hStdout, &info);
 
-    SHORT cw = info.srWindow.Right  - info.srWindow.Left + 1;
-    SHORT ch = info.srWindow.Bottom - info.srWindow.Top  + 1;
-    SMALL_RECT shrink = { 0, 0,
-        (SHORT)((cw < size.X ? cw : size.X) - 1),
-        (SHORT)((ch < size.Y ? ch : size.Y) - 1) };
-    SetConsoleWindowInfo(hStdout, TRUE, &shrink);
-    SetConsoleScreenBufferSize(hStdout, size);
-    SMALL_RECT full = { 0, 0, (SHORT)(size.X - 1), (SHORT)(size.Y - 1) };
-    SetConsoleWindowInfo(hStdout, TRUE, &full);
-}
+    console_size.X = info.srWindow.Right  - info.srWindow.Left + 1;
+    console_size.Y = info.srWindow.Bottom - info.srWindow.Top  + 1;
 
-int update_console(void)
-{
-    COORD size = compute_visible_size();
-
-    if (size.X == console_size.X && size.Y == console_size.Y)
-        return 0;
-
-    apply_buffer_size(size);
-    console_size = size;
-
-    fputs("\x1b[2J\x1b[H", stdout);
-    fflush(stdout);
     return 1;
 }
 
